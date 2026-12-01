@@ -9,51 +9,54 @@ tags: version-control, rust, graph-database, temporal-databases, datalog
 
 ---
 
-It has been roughly five years since the [last release](https://github.com/RecallGraph/RecallGraph/releases/tag/v1.0.0) of RecallGraph. The repository has been quiet for most of that time, and is now formally archived. The reasons are not particularly dramatic: the ArangoDB Foxx ecosystem moved on, the operational shape of "install a microservice into your database instance" turned out to be a poor fit for the kinds of applications that most needed point-in-time graph queries, and my own time and attention drifted to other problems. None of this is a story worth a long post.
+It has been about five years since RecallGraph’s [last release](https://github.com/RecallGraph/RecallGraph/releases/tag/v1.0.0). There hasn’t been much activity since then, and I’ve now archived the repository. I’ve also started a new project, [Minigraf](https://github.com/project-minigraf/minigraf), to return to the problem that led me to build RecallGraph: storing a graph’s history and querying its earlier states.
 
-What does seem worth a post is that the underlying problem — the [case for versioned graph databases](https://adityamukho.com/the-case-for-versioned-graph-databases) — has not gone away. If anything, it has become more pointed. AI agents now routinely accumfulate beliefs, retract them, and need to justify decisions made under earlier knowledge states. Mobile applications need to record corrections to data that was first entered offline, without losing the original record. Auditability is no longer an enterprise nice-to-have; it is a baseline expectation in a growing list of regulated and semi-regulated domains.
+RecallGraph depended on ArangoDB and its Foxx microservice framework. That ecosystem moved on, and the deployment model proved awkward for applications that needed historical graph queries but had little reason to run a separate database service. I also moved on to other work.
 
-So I have started over. The new project is called [**Minigraf**](https://github.com/project-minigraf/minigraf), and this post is partly an announcement and partly an attempt to be honest about what I learned the hard way the first time around.
+The [case for versioned graph databases](https://adityamukho.com/the-case-for-versioned-graph-databases) still holds, though. Relationships change, records get corrected, and sometimes you need to reconstruct what was known before a change. I wanted to revisit that problem with a database that could run inside the application using it.
 
-### What Minigraf Is
+## What Minigraf does
 
-Minigraf is an embedded, single-file, bi-temporal graph database written in Rust, with Datalog as its query language. The elevator pitch I have been using is "the SQLite of bi-temporal graph databases," which is glib but reasonably accurate as a positioning statement: one file, no server, no daemon, one library dependency, runs anywhere Rust runs — including WebAssembly, Android via Kotlin bindings, and iOS via Swift bindings.
+Minigraf is an embedded graph database written in Rust. It stores data in a single `.graph` file and uses Datalog for queries. You add it as a library and open a database from your application; there’s no separate server to configure.
 
-The feature set, abbreviated:
+It supports both transaction time and valid time. Transaction time records when a fact entered the database. Valid time describes when that fact applies in the world. Keeping both lets you correct a record about the past without losing what the database said before the correction.
 
-1.  **Bi-temporal queries** — both transaction time (when a fact was recorded) and valid time (when the fact was true in the world). Valid time was on RecallGraph's roadmap and never shipped. In Minigraf it is first-class.
-    
-2.  **Datalog with recursive rules** — multi-hop traversals are natural rather than bolted on, and time-travel is just another dimension in the relations rather than a separate API surface.
-    
-3.  **A single** `.graph` **file** — no ArangoDB instance, no Foxx deployment, no service to install into a database that you also have to install.
-    
-4.  **Rust core, ~99% Rust codebase** — which means the WASM and mobile targets are a recompile rather than a port.
-    
+Datalog’s recursive rules let you follow relationships across multiple hops, and historical queries use the same query language. The data model uses entity–attribute–value facts, familiar from Datomic, with EAVT, AEVT, AVET and VAET indexes supporting different lookup and traversal patterns.
 
-The timing is also different from RecallGraph's. Agent-shaped systems have created a new and arguably larger audience for these semantics than the audit-and-compliance world I had in mind in 2019, which I'll come back to below.
+The Rust core can also be used from WebAssembly, Kotlin on Android and Swift on iOS. The browser and mobile bindings share the same database implementation.
 
-The query model is the EAV (entity-attribute-value) triple store that Datomic popularised, with the four covering indexes (EAVT/AEVT/AVET/VAET) that make graph traversals tractable in either direction. None of this is novel by itself; the contribution is the packaging.
+## Why I started again
 
-### What Changed in My Thinking
+RecallGraph added version tracking through a service running inside ArangoDB. That tied it to the underlying database’s data model, deployment requirements and updates. Users also had to install and configure both ArangoDB and RecallGraph before they could try a historical query.
 
-A few things, looking back across both projects.
+With Minigraf, version tracking is part of the storage engine. I can design storage and querying together, including how past versions are represented and retrieved. Making it an embedded library also removes the work of running another service. For an application that needs local storage, that makes it much easier to get started.
 
-The first is that **the substrate matters more than the algorithm**. RecallGraph was a versioning facade on top of ArangoDB, in the second of the two categories I [outlined in 2019](https://adityamukho.com/the-case-for-versioned-graph-databases) — "database designs supplemented by external application/service layers to provide a revision-tracking facade on top of conventional static graph database engines." That category has a real ceiling. The facade approach inherits the operational footprint of the underlying database, inherits its release cadence and breakage, and inherits its assumptions about deployment topology. Building the version-tracking logic *into* the storage engine, rather than on top of it, removes a class of constraints that I had spent years working around without quite realising.
+Valid time was another reason to rewrite it. RecallGraph tracked transaction time, but valid-time support never made it beyond the roadmap. I wanted Minigraf to account for both from the beginning.
 
-The second is that **the deployment story is part of the design**. RecallGraph required users to run an ArangoDB cluster, install a Foxx microservice into it, and configure both. Even when this worked, it placed the project firmly in the "weekend infrastructure" category — fine for an experiment, hard to justify for production. Minigraf's design is the opposite extreme: `cargo add minigraf`, open a file, query. The downstream consequences of that single change are larger than I expected. It is the difference between a database you evaluate and a library you import.
+Consider an employee who changes teams on 1 March. The database isn’t updated until 5 March. The change takes effect on the 1st, but the system only learns about it on the 5th.
 
-The third is that **bi-temporal really does mean both dimensions**. The original RecallGraph implementation handled transaction time well and treated valid time as a future feature. The two are independent in ways that are not obvious until you start trying to retrofit one onto the other, which is part of why Minigraf was a clean rewrite rather than a port. The [taxonomy from Snodgrass et al.](https://www.researchgate.net/publication/221212735_A_Taxonomy_of_Time_in_Databases) that I have cited in several earlier posts turns out to be load-bearing rather than pedagogical.
+Now suppose you want to know which team the employee belonged to on 3 March. You might want the history as you now know it, including the update recorded on the 5th. Or you might be investigating a report generated on the 3rd and need to know what the database said at that point. Those queries need different answers.
 
-The fourth, less technical, is that **the audience for this kind of database has shifted**. In 2019, the people who cared about versioned graph data were primarily working on audit trails, regulatory compliance, and historical analysis of biological or infrastructure networks. Those use cases are still present, but the loudest current demand is from people building agent-shaped systems — programs that maintain beliefs, revise them, and need to be able to explain themselves later. Bi-temporal databases turn out to be a remarkably good fit for this, in ways that were not at the front of my mind when I first designed RecallGraph.
+This is the distinction described by Snodgrass and colleagues in [*A Taxonomy of Time in Databases*](https://www.researchgate.net/publication/221212735_A_Taxonomy_of_Time_in_Databases), which I’ve referred to in earlier posts. It affects how updates are stored and how queries select a version. Adding valid time to an existing implementation means revisiting those choices, which was part of the reason for starting Minigraf from scratch.
 
-### What Happens to RecallGraph
+## Where it could be useful
 
-The repository remains available and the documentation site is still online. I will not be developing it further. The README now points to Minigraf as the spiritual successor, which seems like the honest thing to do given the traffic it still receives. If anyone has been running it in production and would like help with a migration path, get in touch — though I should warn that the data models are similar enough to be familiar and different enough that "migration" is a project rather than a script.
+When I started RecallGraph, I was mainly thinking about audit and compliance. Historical analysis of biological and infrastructure networks was another use for versioned graph data. More recently, I’ve become interested in applications that work offline and in how AI agents manage changing information.
 
-### Where to Go Next
+An agent may make a decision using information that later turns out to be wrong. Updating its memory helps with future decisions, but investigating the earlier decision requires the information it had then. If that record has been overwritten, part of the explanation is gone.
 
-The Minigraf repository is at [github.com/project-minigraf/minigraf](https://github.com/project-minigraf/minigraf). The [Comparison wiki page](https://github.com/project-minigraf/minigraf/wiki/Comparison) covers how it relates to XTDB, Datomic, Cozo, and the other projects in this neighbourhood. The [Use Cases page](https://github.com/project-minigraf/minigraf/wiki/Use-Cases) covers the agent-memory, mobile, and browser scenarios in more detail.
+A mobile application has a similar problem when someone corrects data entered offline. It needs to record the corrected value, when that value applies, and when the correction was recorded. The original entry may still matter for an audit or for understanding how the mistake happened.
 
-There is also a working sibling project, [temporal-reasoning](https://github.com/adityamukho/temporal_reasoning), which uses Minigraf as the storage layer for a structured-memory skill aimed at coding agents — Claude Code, OpenCode, Codex, and similar. It is the most concrete validation I have for the agent-memory use case so far.
+I’ve been exploring the agent use case in [temporal-reasoning](https://github.com/project-minigraf/temporal_reasoning), a related project that uses Minigraf to store structured memory for coding agents such as Claude Code, OpenCode and Codex. It provides a working example of using the database to retain information as an agent learns and makes corrections.
 
-If you arrived here from an older post, or from a search for "versioned graph database" that has been turning up the same handful of results since 2019: the answer to that search is no longer just RecallGraph, and increasingly it is Minigraf.
+## What happens to RecallGraph
+
+RecallGraph’s repository and documentation remain available, but I won’t be developing it further. The README now directs readers to Minigraf.
+
+If you’re using RecallGraph and would like help planning a move to Minigraf, get in touch. The projects address similar problems, but their data models differ enough that a migration will need some work.
+
+## Trying Minigraf
+
+The code is at [github.com/project-minigraf/minigraf](https://github.com/project-minigraf/minigraf). The [Comparison page](https://github.com/project-minigraf/minigraf/wiki/Comparison) discusses related databases, and the [Use Cases page](https://github.com/project-minigraf/minigraf/wiki/Use-Cases) has more on agent memory, mobile applications and the browser.
+
+If you try it, I’d be interested to hear what you’re building and where you run into problems.
