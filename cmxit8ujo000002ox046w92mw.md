@@ -40,7 +40,7 @@ The new format also preserves the previous checkpoint if a crash interrupts the 
 
 I [chose to make Minigraf an embedded database](https://adityamukho.com/minigraf-a-spiritual-successor-to-recallgraph) so you wouldn’t have to run a separate server. That also means Minigraf shares your application’s memory budget. The new Datalog query engine processes rows in batches. A cursor lets you read one batch at a time and stop when you’ve seen enough.
 
-In [one test for the alpha](https://github.com/project-minigraf/minigraf/blob/v3.0.0-alpha/docs/BENCHMARKS.md#performance-envelope-v300-394), scanning the age attribute in a database of 10 million facts returned 1.67 million rows. Reading them in batches of 1,000 took about 7 MiB of memory at peak. Ranking the same people by age took 876 MiB. The window function still holds its entire input in memory.
+In [one test for the alpha](https://github.com/project-minigraf/minigraf/blob/v3.0.0-alpha/docs/BENCHMARKS.md#performance-envelope-v300-394), scanning the age attribute in a database of 10 million facts returned 1.67 million rows. Reading them in batches of 1,000 took about 7 MiB of memory at peak. Ranking the same people by age took 876 MiB at peak. The window function still holds its entire input in memory.
 
 You can now limit how much working memory a query retains. Large writes to a native database file also run in chunks, so you can write data in one transaction without holding all the facts in memory at once.
 
@@ -55,7 +55,7 @@ When I [introduced Minigraf on Hacker News](https://news.ycombinator.com/item?id
 In a Rust project, you can install the alpha with Cargo.
 
 ```sh
-cargo add minigraf@3.0.0-alpha
+cargo add minigraf@=3.0.0-alpha
 ```
 
 If you’re already using v2, I’d wait for 3.0 final before upgrading. **Test the alpha on a copy.** The first read-write open upgrades the file to v8 automatically. You’ll need the original `.graph` file and any accompanying `.wal` file to [go back to v2](https://project-minigraf.github.io/minigraf-docs/v3.0.0-alpha/upgrading-to-v3/).
