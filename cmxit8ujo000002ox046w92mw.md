@@ -17,7 +17,7 @@ A bug involving just two facts helps explain why I had to change the file format
 
 Suppose Alice works on two projects. I’d like to record both assignments in one go.
 
-```datalog
+```clojure
 (transact [[:alice :project :atlas]
            [:alice :project :orion]])
 ```
@@ -28,7 +28,7 @@ Minigraf stored both facts, but two of its indexes left the value of `:project` 
 
 The fix required a new file format (v8) that includes the value in the index keys. [Try the example in the playground](https://minigraf-playground.vercel.app/#q=KHRyYW5zYWN0JTIwJTVCJTVCJTNBYWxpY2UlMjAlM0Fwcm9qZWN0JTIwJTNBYXRsYXMlNUQlMEElMjAlMjAlMjAlMjAlMjAlMjAlMjAlMjAlMjAlMjAlMjAlNUIlM0FhbGljZSUyMCUzQXByb2plY3QlMjAlM0FvcmlvbiU1RCU1RCklMEElMEEocXVlcnklMjAlNUIlM0FmaW5kJTIwJTNGcHJvamVjdCUwQSUyMCUyMCUyMCUyMCUyMCUyMCUyMCUyMCUzQXdoZXJlJTIwJTVCJTNBYWxpY2UlMjAlM0Fwcm9qZWN0JTIwJTNGcHJvamVjdCU1RCUwQSUyMCUyMCUyMCUyMCUyMCUyMCUyMCUyMCUzQW9yZGVyLWJ5JTIwJTVCJTNGcHJvamVjdCU1RCU1RCk=) and you’ll get both projects back. You can also use the new `:order-by` clause to sort them by name.
 
-```datalog
+```clojure
 (query [:find ?project
         :where [:alice :project ?project]
         :order-by [?project]])
