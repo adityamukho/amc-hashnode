@@ -60,3 +60,6 @@ If you’re using RecallGraph and would like help planning a move to Minigraf, g
 The code is at [github.com/project-minigraf/minigraf](https://github.com/project-minigraf/minigraf). The [Comparison page](https://github.com/project-minigraf/minigraf/wiki/Comparison) discusses related databases, and the [Use Cases page](https://github.com/project-minigraf/minigraf/wiki/Use-Cases) has more on agent memory, mobile applications and the browser.
 
 If you try it, I’d be interested to hear what you’re building and where you run into problems.
+
+## Update
+Minigraf 3.0.0-alpha is out. Read about it [here](https://adityamukho.com/minigraf-3-0-alpha-pre-release-is-out)
